@@ -1552,7 +1552,41 @@ function openCharModal(n) {
   var r = state.relations[n];
   if (!r) { showPublicDossier(n); return; }
   $('charName').innerHTML = n + ' <span id="closeCharBtnInner">×</span>';
-  $('charAvatarWrap').innerHTML = avatarHTML(n, r.avatar, 'big');
+  var _avTools = '<div style="margin-top:6px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap">'
+    + '<label class="btn small" for="npcAvatarUpload" style="cursor:pointer;margin:0">📷 设置头像</label>'
+    + '<input type="file" id="npcAvatarUpload" accept="image/*" style="display:none">'
+    + (r.avatar ? '<button class="btn small" id="npcAvatarRemove" style="margin:0">✕ 移除头像</button>' : '')
+    + '</div>';
+  $('charAvatarWrap').innerHTML = avatarHTML(n, r.avatar, 'big') + _avTools;
+  var _avUp = $('npcAvatarUpload');
+  if (_avUp) _avUp.onchange = function(e) {
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      var img = new Image();
+      img.onload = function() {
+        var maxSide = 200;
+        var w = img.width, h = img.height;
+        if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+        else if (h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        var rel = state.relations[n]; if (!rel) return;
+        rel.avatar = canvas.toDataURL('image/jpeg', 0.8);
+        renderUI(); openCharModal(n); toast('NPC 头像已设置（已压缩至 ' + w + 'x' + h + '）');
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
+  };
+  var _avRm = $('npcAvatarRemove');
+  if (_avRm) _avRm.onclick = function() {
+    var rel = state.relations[n]; if (!rel) return;
+    delete rel.avatar;
+    renderUI(); openCharModal(n); toast('已移除 NPC 头像');
+  };
   var stText = displayNpcStatus(r);
   var favV = r.favVal !== undefined ? r.favVal : 30;
   $('ctab-basic').innerHTML =
@@ -2378,7 +2412,9 @@ function applyAI(data, userActionText) {
     }
     if (Array.isArray(sc.addRelation)) sc.addRelation.forEach(function(r) {
       if (!r.name) return;
+      var _oldAvatar = (state.relations[r.name] && /^data:image\//.test(String(state.relations[r.name].avatar || ''))) ? state.relations[r.name].avatar : '';
       state.relations[r.name] = {
+        avatar: _oldAvatar,
         fav: r.fav || "审视", favVal: r.favVal !== undefined ? r.favVal : 30,
         desc: r.desc || "", gender: r.gender || "未知", age: r.age || "未知",
         identity: r.identity || "非凡者", personality: r.personality || "未知",
@@ -2396,6 +2432,7 @@ function applyAI(data, userActionText) {
       if (state.relations[u.name]) {
         var r = state.relations[u.name];
         Object.keys(u).forEach(function(k) {
+          if (k === 'avatar' && !/^data:image\//.test(String(u[k] || ''))) return;
           if (u[k] !== undefined && u[k] !== null && u[k] !== '') r[k] = u[k];
         });
       }
